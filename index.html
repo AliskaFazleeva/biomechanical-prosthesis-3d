@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>Биомеханический протез кисти 3D — эмулятор</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;min-height:100vh;background:#0a1017;color:#dbe6f2;
+    background-image:radial-gradient(960px 640px at 14% -10%,#172636,transparent 62%);
+    font:13.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:1420px;margin:0 auto;padding:12px 14px 36px}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+  h1{margin:0;font-size:17.5px;font-weight:650;letter-spacing:.2px}
+  .sub{margin:3px 0 0;font-size:12px;color:#8296aa}
+  .topbtns{display:flex;gap:7px;flex-wrap:wrap}
+  button{
+    font:inherit;color:#dbe6f2;background:#162230;border:1px solid #26384d;
+    padding:7px 11px;border-radius:9px;cursor:pointer;transition:.15s;
+  }
+  button:hover{background:#1e2f42;border-color:#35506d}
+  button.primary{background:#113a38;border-color:#2ee6c8;color:#9cf9ea}
+  button.warn{background:#34201c;border-color:#b85d4d;color:#ffc4b8}
+  button.on{background:#113a38;border-color:#2ee6c8;color:#8ff6e6}
+
+  .main{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:12px;align-items:start}
+  .card{background:linear-gradient(180deg,#121c27,#0d141d);border:1px solid #1e2d3d;border-radius:14px}
+
+  .stage{position:relative;overflow:hidden;grid-column:1;grid-row:1;height:620px;background:#0a1017}
+  #sim3d{width:100%;height:100%;position:relative;touch-action:none}
+  #sim3d canvas{display:block;width:100% !important;height:100% !important;outline:none}
+
+  .hud-badge{
+    position:absolute;left:12px;top:12px;z-index:5;pointer-events:none;
+    background:rgba(10,16,23,.80);backdrop-filter:blur(6px);
+    border:1px solid rgba(72,110,145,.38);border-radius:9px;padding:6px 10px;
+    font:600 10.5px/1.3 ui-monospace,monospace;color:#9fb6cc;letter-spacing:.4px;
+  }
+  .touch-bar{
+    position:absolute;bottom:12px;z-index:5;display:flex;gap:5px;flex-wrap:wrap;
+    background:rgba(10,16,23,.84);backdrop-filter:blur(6px);
+    border:1px solid rgba(72,110,145,.42);border-radius:10px;padding:5px;
+  }
+  .touch-bar.left{left:12px}
+  .touch-bar.right{right:12px}
+  .touch-bar button{padding:5px 9px;font-size:11px;border-radius:7px}
+
+  /* Правая панель с вкладками */
+  .ctrl{grid-column:2;grid-row:1 / span 3;display:flex;flex-direction:column;overflow:hidden;max-height:1080px}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;background:#0c131c;border-bottom:1px solid #1d2b3b}
+  .tabs button{padding:7px 4px;font-size:11px;font-weight:600;border-radius:8px;background:#111b26;border-color:#1e2f42;color:#8fa5bb}
+  .tabs button.on{background:#123c3a;border-color:#2ee6c8;color:#9bf9ea}
+  .tab-body{padding:12px 13px 15px;overflow-y:auto;flex:1}
+  .tab-pane{display:none}
+  .tab-pane.on{display:block}
+
+  h2.sec{margin:12px 0 8px;font-size:10px;text-transform:uppercase;letter-spacing:1.15px;color:#73899e;font-weight:700}
+  h2.sec:first-child{margin-top:2px}
+  h2.sec span{color:#2ee6c8}
+
+  .presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+  .presets button{font-size:11.5px;padding:7px 6px}
+
+  .fingers{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+  .frow{background:#0c131b;border:1px solid #1b2837;border-radius:10px;padding:6px 8px;cursor:pointer;transition:.15s}
+  .frow:hover{border-color:#2b4159}
+  .frow.on{border-color:#2ee6c8;background:#0f1d23}
+  .fn{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:#c9d9e8;margin-bottom:2px}
+  .fn i{font-style:normal;font-size:10px;color:#72889e;font-family:ui-monospace,monospace}
+  .fsl{display:grid;grid-template-columns:12px 1fr 38px;align-items:center;gap:6px}
+  .fsl input[type=range]{height:16px;margin:0}
+  .fsl b{font-size:10.5px;font-weight:600;font-family:ui-monospace,monospace;color:#2ee6c8;text-align:right}
+  .fsl.e b{color:#ff7a6b}
+  .fsl.e input[type=range]::-webkit-slider-thumb{background:#ff7a6b;box-shadow:0 0 8px rgba(255,122,107,.45)}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%}
+  .dot.f{background:#2ee6c8;box-shadow:0 0 7px rgba(46,230,200,.55)}
+  .dot.e{background:#ff7a6b;box-shadow:0 0 7px rgba(255,122,107,.5)}
+
+  label{display:block;font-size:12px;color:#a9bacb;margin:0 0 9px}
+  label output{float:right;color:#2ee6c8;font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace;font-size:11.5px}
+  .param-row{margin:0 0 10px}
+  .param-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#a9bacb;margin-bottom:2px}
+  .param-edit{display:flex;align-items:center;gap:4px}
+  .param-edit input[type=number]{
+    width:72px;background:#0c131b;border:1px solid #26384d;border-radius:7px;
+    color:#2ee6c8;padding:3px 6px;font:11.5px/1.1 ui-monospace,monospace;text-align:right;
+  }
+  .param-edit span{font-size:10.5px;color:#7f92a6;font-family:ui-monospace,monospace;min-width:22px}
+  input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:18px;background:transparent;margin:2px 0 0}
+  input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:#203040}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;margin-top:-5px;border-radius:50%;
+    background:#2ee6c8;border:2px solid #0b1016;box-shadow:0 0 8px rgba(46,230,200,.45);cursor:pointer}
+
+  .seg{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .seg button{flex:1;min-width:72px;font-size:11.5px;line-height:1.2;padding:7px 5px}
+  .checks{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+  .checks label{display:flex;align-items:center;gap:8px;margin:0;color:#b2c3d4;font-size:12px;cursor:pointer}
+  input[type=checkbox]{accent-color:#2ee6c8;width:15px;height:15px;cursor:pointer}
+
+  .ro{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .ro div{background:#0c131b;border:1px solid #1b2837;border-radius:10px;padding:7px 9px}
+  .ro span{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.85px;color:#6f8499;margin-bottom:2px}
+  .ro b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:#dbe6f2;font-family:ui-monospace,monospace}
+  .ro .wide{grid-column:1 / span 2}
+
+  .charts{grid-column:1;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}
+  .charts canvas{display:block;width:100%;height:164px}
+  #ch3{grid-column:1 / span 2;height:178px}
+
+  .lab{grid-column:1;grid-row:3;padding:12px 14px 14px}
+  .lab-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .lab-head h2{margin:0;font-size:11px;text-transform:uppercase;letter-spacing:1.1px;color:#7f95ab}
+  .lab-controls{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+  .lab-controls input[type=text]{
+    background:#0c131b;border:1px solid #26384d;border-radius:8px;color:#dbe6f2;
+    padding:6px 10px;font:12px/1.2 ui-monospace,monospace;width:190px;
+  }
+  .tbl-wrap{overflow:auto;max-height:200px;border:1px solid #1c2836;border-radius:10px;background:#0c131b}
+  table{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+  th,td{padding:6px 8px;border-bottom:1px solid #172230;text-align:left;white-space:nowrap}
+  th{position:sticky;top:0;background:#121c27;color:#8fa4b8;font-weight:600;font-size:10px;text-transform:uppercase}
+  tr:hover td{background:#121d29}
+
+  @media(max-width:1020px){
+    .main{grid-template-columns:1fr}
+    .stage,.charts,.lab,.ctrl{grid-column:1;grid-row:auto;max-height:none}
+    .stage{height:480px}
+    .charts{grid-template-columns:1fr}
+    #ch3{grid-column:1}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Биомеханический протез кисти 3D — эмулятор</h1>
+      <p class="sub">Анатомическая правая кисть · матрицы датчиков давления на фалангах · электродная обратная связь к культе · физика без проскальзывания</p>
+    </div>
+    <div class="topbtns">
+      <button id="btnRun">Пауза</button>
+      <button id="btnProtocol" class="primary">Протокол захвата</button>
+      <button id="btnLog">Записать опыт</button>
+      <button id="btnReset">Сброс</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="card stage">
+      <div id="sim3d"></div>
+      <div class="hud-badge" id="hudBadge">ПРАВАЯ КИСТЬ 3D · СФЕРА · ДАТЧИКОВ: 0/5</div>
+
+      <div class="touch-bar left" id="shapeBar" aria-label="Форма объекта">
+        <button data-shape="sphere" class="on">Сфера</button>
+        <button data-shape="cube">Куб</button>
+        <button data-shape="cylinder">Цилиндр</button>
+        <button data-shape="cone">Конус</button>
+      </div>
+
+      <div class="touch-bar right" id="camBar" aria-label="Ракурс камеры">
+        <button data-cam="front">Фронт</button>
+        <button data-cam="side">Сбоку</button>
+        <button data-cam="palm">Ладонь</button>
+        <button data-cam="iso">Изо</button>
+      </div>
+    </section>
+
+    <aside class="card ctrl">
+      <div class="tabs" id="tabBar">
+        <button data-tab="control" class="on">Управление</button>
+        <button data-tab="object">Объект</button>
+        <button data-tab="settings">Настройки</button>
+        <button data-tab="readouts">Показания</button>
+      </div>
+
+      <div class="tab-body">
+        <!-- Вкладка 1: Управление -->
+        <div class="tab-pane on" id="pane-control">
+          <h2 class="sec">Быстрые пресеты хватов</h2>
+          <div class="presets">
+            <button id="preOpen">Раскрыть кисть</button>
+            <button id="prePinch">Щипок</button>
+            <button id="preCyl">Цилиндр</button>
+            <button id="preFist">Кулак</button>
+          </div>
+
+          <h2 class="sec">Электроды по пальцам · С / Р, В</h2>
+          <div class="fingers" id="fingers"></div>
+          <label>Шум электродов <output id="oNoise">0.06</output>
+            <input id="noise" type="range" min="0" max="0.30" step="0.01" value="0.06">
+          </label>
+        </div>
+
+        <!-- Вкладка 2: Объект -->
+        <div class="tab-pane" id="pane-object">
+          <h2 class="sec">Геометрия и позиция (расширенная зона)</h2>
+          <div class="param-row">
+            <div class="param-head">
+              <span>Размер (радиус/габарит)</span>
+              <div class="param-edit">
+                <input id="ballRNum" type="number" min="10.0" max="36.0" step="0.5" value="19.0">
+                <span>мм</span>
+              </div>
+            </div>
+            <input id="ballR" type="range" min="0.010" max="0.036" step="0.0005" value="0.019">
+          </div>
+          <div class="param-row">
+            <div class="param-head">
+              <span>Пропорция формы (aspect)</span>
+              <div class="param-edit">
+                <input id="aspectNum" type="number" min="0.60" max="1.60" step="0.02" value="1.00">
+                <span>×</span>
+              </div>
+            </div>
+            <input id="aspect" type="range" min="0.60" max="1.60" step="0.02" value="1.00">
+          </div>
+          <div class="param-row">
+            <div class="param-head">
+              <span>Положение X</span>
+              <div class="param-edit">
+                <input id="posXNum" type="number" min="-160" max="140" step="1" value="6">
+                <span>мм</span>
+              </div>
+            </div>
+            <input id="posX" type="range" min="-0.160" max="0.140" step="0.001" value="0.006">
+          </div>
+          <div class="param-row">
+            <div class="param-head">
+              <span>Положение Y</span>
+              <div class="param-edit">
+                <input id="posYNum" type="number" min="-70" max="200" step="1" value="68">
+                <span>мм</span>
+              </div>
+            </div>
+            <input id="posY" type="range" min="-0.070" max="0.200" step="0.001" value="0.068">
+          </div>
+          <div class="param-row">
+            <div class="param-head">
+              <span>Положение Z (глубина)</span>
+              <div class="param-edit">
+                <input id="posZNum" type="number" min="-120" max="120" step="1" value="0">
+                <span>мм</span>
+              </div>
+            </div>
+            <input id="posZ" type="range" min="-0.120" max="0.120" step="0.001" value="0">
+          </div>
+          <div class="param-row">
+            <div class="param-head">
+              <span>Жёсткость материала</span>
+              <div class="param-edit">
+                <input id="kballNum" type="number" min="1600" max="6000" step="50" value="2400">
+                <span>Н/м</span>
+              </div>
+            </div>
+            <input id="kball" type="range" min="1600" max="6000" step="50" value="2400">
+          </div>
+          <p class="sub" style="margin-top:8px">Совет: тяните 3D-объект мышью/пальцем прямо в сцене, чтобы перемещать его в пространстве.</p>
+        </div>
+
+        <!-- Вкладка 3: Настройки -->
+        <div class="tab-pane" id="pane-settings">
+          <h2 class="sec">Контроллер</h2>
+          <div class="seg" id="modeSeg">
+            <button data-mode="open" class="on">Разомкнутый</button>
+            <button data-mode="myo">Пропорциональный</button>
+          </div>
+
+          <h2 class="sec">Режимы и визуализация</h2>
+          <div class="checks">
+            <label><input id="fatigue" type="checkbox"> Утомление мышц</label>
+            <label><input id="auto" type="checkbox"> Синхронный автозахват</label>
+            <label><input id="showFb" type="checkbox" checked> Видимая обратная связь (датчик → культя)</label>
+          </div>
+
+          <h2 class="sec">Чувствительность обратной связи</h2>
+          <div class="param-row">
+            <div class="param-head">
+              <span>Мощность сигнала</span>
+              <div class="param-edit">
+                <input id="fbSensNum" type="number" min="0.10" max="5.00" step="0.05" value="1.00">
+                <span>×</span>
+              </div>
+            </div>
+            <input id="fbSens" type="range" min="0.10" max="5.00" step="0.05" value="1.00">
+          </div>
+        </div>
+
+        <!-- Вкладка 4: Показания -->
+        <div class="tab-pane" id="pane-readouts">
+          <h2 class="sec">Показания · <span id="selName">Указательный</span></h2>
+          <div class="ro">
+            <div class="wide"><span>Углы суставов MCP / PIP / DIP</span><b id="rAng">0 / 0 / 0°</b></div>
+            <div><span>Ход сухожилия</span><b id="rExc">0.0 мм</b></div>
+            <div><span>Активация С / Р</span><b id="rAct">0.00 / 0.00</b></div>
+            <div><span>Сила мышц С / Р</span><b id="rForce">0 / 0 Н</b></div>
+            <div><span>Напряжение С / Р</span><b id="rU">0.00 / 0.00 В</b></div>
+            <div><span>Время контакта</span><b id="rTtc">—</b></div>
+            <div><span>Сжатие пальца</span><b id="rGripF">0.0 Н</b></div>
+            <div><span>Зажим / Пик</span><b id="rGrip">0.0 / 0.0 Н</b></div>
+            <div><span>RMS / iEMG (С)</span><b id="rEmg">0.00 / 0.00</b></div>
+            <div><span>MDF / Пик Гц</span><b id="rMdf">— / —</b></div>
+            <div><span>Баланс пальцев</span><b id="rBal">0.00</b></div>
+            <div><span>Утомление</span><b id="rFat">0 %</b></div>
+            <div class="wide"><span>Тактильный отклик (Гц / усл. ед.)</span><b id="rFb">0 Гц · 0.00</b></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="card charts">
+      <canvas id="ch1"></canvas>
+      <canvas id="ch2"></canvas>
+      <canvas id="ch3"></canvas>
+    </section>
+
+    <section class="card lab">
+      <div class="lab-head">
+        <h2>Журнал экспериментов <span id="protoStatus" style="color:#2ee6c8;font-weight:500"></span></h2>
+        <div class="lab-controls">
+          <input id="expNote" type="text" placeholder="Серия / гипотеза">
+          <button id="btnCsv">CSV</button>
+          <button id="btnJson">JSON</button>
+          <button id="btnClearLog" class="warn">Очистить</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Серия</th><th>Форма</th><th>R, мм</th><th>Режим</th>
+              <th>t_конт, с</th><th>F_ср, Н</th><th>F_макс, Н</th><th>RMS ЭМГ</th><th>MDF, Гц</th><th>Утомл., %</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   1. КОНСТАНТЫ БИОМЕХАНИЧЕСКОЙ МОДЕЛИ (СИ)
+   ============================================================ */
+const SEG     = [0.042, 0.026, 0.020];
+const TH_MAX  = [1.50, 1.75, 1.20];
+const TH_REST = [0.05, 0.10, 0.08];
+const INERT   = [5.0e-3, 3.6e-3, 7.6e-4];
+const BDAMP   = [3.2e-2, 2.0e-2, 1.1e-2];
+const KJ      = [0.30, 0.20, 0.12];
+const RF      = [0.0135, 0.0090, 0.0055];
+const RE      = [0.0120, 0.0075, 0.0045];
+const FMAX    = { f: 135, e: 90 };
+const LOPT    = { f: 0.095, e: 0.085 };
+const VMAX    = 0.45;
+const DT      = 0.0005;
+const D2R     = Math.PI / 180;
+
+const V_SUP = 5.0, V_THR = 0.75, V_NOM = 4.25, TAU_EL = 0.055;
+const ENV0 = 0.04, ENV1 = 1.65;
+const FFT_N = 512, FFT_BINS = 65, FFT_DF = 2000 / FFT_N;
+
+const SHAPE_NAMES = { sphere: 'Сфера', cube: 'Куб', cylinder: 'Цилиндр', cone: 'Конус' };
+const $ = id => document.getElementById(id);
+
+/* ============================================================
+   2. КИНЕМАТИКА, ПАРАЛЛЕЛЬНЫЕ ПАЛЬЦЫ И ОТВЕДЁННЫЙ БОЛЬШОЙ
+   ============================================================ */
+const DIGITS = [
+  // Большой палец отведён в сторону и противопоставлен (как у реального человека)
+  { id:'th', name:'Большой',      x: 0.021, y: 0.015, z:  0.032, rot: 132, yaw: -0.36, mir:-1, sc:0.84, delay:0.20,
+    thMax:[0.95, 1.05, 1.05], rest:[0.10, 0.12, 0.10] },
+  // Четыре длинных пальца: более пологий угол наклона линии оснований для анатомичного контура кисти
+  { id:'in', name:'Указательный', x: 0.038, y: 0.045, z:  0.024, rot:  86, yaw:  0.00, mir: 1, sc:1.00, delay:0.00 },
+  { id:'mi', name:'Средний',      x: 0.042, y: 0.048, z:  0.008, rot:  89, yaw:  0.00, mir: 1, sc:1.06, delay:0.04 },
+  { id:'ri', name:'Безымянный',   x: 0.046, y: 0.044, z: -0.008, rot:  91, yaw:  0.00, mir: 1, sc:0.99, delay:0.08 },
+  { id:'li', name:'Мизинец',      x: 0.050, y: 0.036, z: -0.024, rot:  94, yaw:  0.00, mir: 1, sc:0.82, delay:0.12 }
+];
+
+function fk(f, th) {
+  const p = [{ x: 0, y: 0 }];
+  let x = 0, y = 0, a = 0;
+  for (let i = 0; i < 3; i++) {
+    a += th[i];
+    x += f.seg[i] * Math.cos(a);
+    y += f.seg[i] * Math.sin(a);
+    p.push({ x, y });
+  }
+  return p;
+}
+
+function jacPoint(f, th, seg, s) {
+  const h = 1e-5;
+  const pt = t => {
+    const p = fk(f, t);
+    return { x: p[seg].x + s * (p[seg + 1].x - p[seg].x), y: p[seg].y + s * (p[seg + 1].y - p[seg].y) };
+  };
+  const p0 = pt(th), J = [];
+  for (let i = 0; i < 3; i++) {
+    const t = th.slice(); t[i] += h;
+    const p = pt(t);
+    J.push({ x: (p.x - p0.x) / h, y: (p.y - p0.y) / h });
+  }
+  return J;
+}
+
+function toWorld(f, p) {
+  const lx = p.x, ly = p.y * f.mir;
+  const rx = lx * f.cosR - ly * f.sinR;
+  const ry = lx * f.sinR + ly * f.cosR;
+  const cy = Math.cos(f.yaw), sy = Math.sin(f.yaw);
+  return { x: f.x + rx * cy, y: f.y + ry, z: f.z - rx * sy };
+}
+function toLocal(f, wx, wy, wz = f.z) {
+  const dx0 = wx - f.x, dy0 = wy - f.y, dz0 = wz - f.z;
+  const cy = Math.cos(-f.yaw), sy = Math.sin(-f.yaw);
+  const dx = dx0 * cy + dz0 * sy;
+  return { x: dx * f.cosR + dy0 * f.sinR, y: (-dx * f.sinR + dy0 * f.cosR) * f.mir };
+}
+
+function fLength(x) { const d = (x - 1) / 0.50; return Math.exp(-d * d); }
+function fVelocity(v) {
+  if (v <= 0) {
+    const u = Math.min(-v, 0.95 * VMAX);
+    return (1 - u / VMAX) / (1 + u / (0.25 * VMAX));
+  }
+  return 1 + Math.min(v / VMAX, 1) * 0.4;
+}
+function newEMG() {
+  return { ph1: Math.random() * 6.283, ph2: Math.random() * 6.283, ph3: Math.random() * 6.283, env: 0 };
+}
+function emgStep(ch, dt, drive, noise) {
+  ch.ph1 += 6.283185 * 58 * dt;
+  ch.ph2 += 6.283185 * 88 * dt;
+  ch.ph3 += 6.283185 * 132 * dt;
+  const w = Math.random() * 2 - 1;
+  const tone = 0.52 * Math.sin(ch.ph1) + 0.44 * Math.sin(ch.ph2) + 0.30 * Math.sin(ch.ph3);
+  const raw = 2.0 * (drive * tone + 0.28 * noise * w);
+  ch.env += 0.022 * (Math.abs(raw) - ch.env);
+  return { raw, env: ch.env };
+}
+
+function mkFinger(d, i) {
+  const sc = d.sc, s2 = sc * sc, s3 = s2 * sc;
+  const rest = d.rest || TH_REST;
+  const rotR = d.rot * D2R - (rest[0] + rest[1] + rest[2]) * d.mir;
+  return {
+    id: d.id, name: d.name, idx: i, delay: d.delay,
+    x: d.x, y: d.y, z: d.z, yaw: d.yaw || 0, mir: d.mir, sc,
+    rotR, cosR: Math.cos(rotR), sinR: Math.sin(rotR),
+    seg: SEG.map(v => v * sc),
+    thMax: d.thMax || TH_MAX.slice(),
+    thRest: rest.slice(),
+    inert: INERT.map(v => v * s3),
+    bdamp: BDAMP.map(v => v * s2),
+    kj:    KJ.map(v => v * s2),
+    rf:    RF.map(v => v * sc),
+    re:    RE.map(v => v * sc),
+    fmax:  { f: FMAX.f * s2, e: FMAX.e * s2 },
+    lopt:  { f: LOPT.f * sc, e: LOPT.e * sc },
+    th: rest.slice(), om: [0, 0, 0],
+    aF: 0, aE: 0, fatigue: 0, Ff: 0, Fe: 0, Fn: 0, contact: null,
+    fbGain: 0, fbSide: null, fbSeg: -1, fbPerceived: 0, fbHz: 0,
+    uF: 0, uE: 0, usF: 0, usE: 0, dF: 0, dE: 0, rawF: 0,
+    chF: newEMG(), chE: newEMG(),
+    bufF: new Float32Array(FFT_N), bufE: new Float32Array(FFT_N), bi: 0,
+    emgSqSum: 0, emgCount: 0, iemg: 0,
+    el: null, rig: null
+  };
+}
+
+const fingers = DIGITS.map(mkFinger);
+
+const st = {
+  t: 0, hist: [], lastRec: 0, running: true, sel: 1,
+  grip: 0, peakGrip: 0, sumGrip: 0, nGrip: 0, firstContactT: null,
+  domFreq: 0, mdf: 0,
+  protoActive: false, protoStart: 0, protoLogged: false,
+  logs: []
+};
+
+const par = {
+  noise: 0.06, mode: 'open', fatigue: false, auto: false, showFb: true,
+  fbSens: 1.0, fbPalmGain: 1.35, fbDorsalGain: 0.08, fbStevensExp: 0.68,
+  shape: 'sphere', aspect: 1.0,
+  // Свойства пары материалов: силиконовая оболочка протеза ↔ пластмассовый объект
+  matPair: 'Силикон ↔ Пластмасса',
+  muStatic: 0.90,   // статическое трение (силикон/ABS-пластик)
+  muKinetic: 0.75,  // кинетическое трение скольжения
+  restitution: 0.20,// малая упругость отскока (силикон гасит удар)
+  ballX: 0.006, ballY: 0.068, ballZ: 0.004, ballR: 0.019, kBall: 1950, cBall: 175, mu: 0.75
+};
+
+/* ============================================================
+   3. ОБЪЁМНЫЙ SDF ЛАДОНИ / КУЛЬТИ И КОЛЛИЗИИ С ФАЛАНГАМИ
+   ============================================================ */
+function effectiveObjectRadiusAlong(dx, dy, dz) {
+  const rx = par.ballR * par.aspect;
+  const ry = par.ballR / Math.sqrt(par.aspect);
+  const rz = par.ballR;
+  const len = Math.hypot(dx, dy, dz) || 1;
+  const nx = Math.abs(dx / len), ny = Math.abs(dy / len), nz = Math.abs(dz / len);
+  if (par.shape === 'sphere') {
+    const denom = Math.hypot(nx / Math.max(1e-4, rx), ny / Math.max(1e-4, ry), nz / Math.max(1e-4, rz));
+    return denom > 1e-6 ? 1 / denom : par.ballR;
+  }
+  if (par.shape === 'cube') {
+    return Math.min(nx > 1e-6 ? rx / nx : 1e9, ny > 1e-6 ? ry / ny : 1e9, nz > 1e-6 ? rz / nz : 1e9);
+  }
+  if (par.shape === 'cylinder') {
+    const hr = rx * 0.88, hh = ry * 1.05;
+    const rad = Math.hypot(nx, nz);
+    return Math.min(rad > 1e-6 ? hr / rad : 1e9, ny > 1e-6 ? hh / ny : 1e9);
+  }
+  const h = ry * 1.08;
+  const rad = Math.hypot(nx, nz);
+  return Math.min(rad > 1e-6 ? (rx * 0.92) / rad : 1e9, ny > 1e-6 ? h / ny : 1e9);
+}
+
+function handVolumeSDF3D(x, y, z, pad) {
+  const spheres = [
+    // Культя и лайнер
+    { x: 0.052, y: -0.052, z:  0.000, r: 0.024 },
+    { x: 0.051, y: -0.028, z:  0.000, r: 0.023 },
+    { x: 0.050, y: -0.002, z:  0.000, r: 0.022 },
+    // Пястье и дуга ладони
+    { x: 0.045, y:  0.020, z:  0.000, r: 0.020 },
+    { x: 0.042, y:  0.032, z:  0.014, r: 0.015 }, // тенар
+    { x: 0.048, y:  0.024, z: -0.018, r: 0.014 }, // гипотенар
+    { x: 0.036, y:  0.038, z:  0.018, r: 0.012 },
+    { x: 0.046, y:  0.038, z:  0.000, r: 0.012 },
+    { x: 0.052, y:  0.032, z: -0.018, r: 0.011 }
+  ];
+  let d = 1e9;
+  for (let i = 0; i < spheres.length; i++) {
+    const s = spheres[i];
+    const di = Math.hypot(x - s.x, y - s.y, z - s.z) - (s.r + pad);
+    const k = 0.012;
+    const h = Math.max(k - Math.abs(d - di), 0) / k;
+    d = Math.min(d, di) - h * h * k * 0.25;
+  }
+  return d;
+}
+
+function resolveFingerCollisions3D(wx, wy, wz) {
+  let x = wx, y = wy, z = wz;
+  const segWidths = [0.0086, 0.0076, 0.0066];
+  for (let iter = 0; iter < 3; iter++) {
+    for (let i = 0; i < fingers.length; i++) {
+      const f = fingers[i];
+      const wPts = fk(f, f.th).map(p => toWorld(f, p));
+      for (let s = 0; s < 3; s++) {
+        const a = wPts[s], b = wPts[s + 1];
+        const vx = b.x - a.x, vy = b.y - a.y, vz = b.z - a.z;
+        const L2 = Math.max(1e-12, vx * vx + vy * vy + vz * vz);
+        let t = ((x - a.x) * vx + (y - a.y) * vy + (z - a.z) * vz) / L2;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const qx = a.x + t * vx, qy = a.y + t * vy, qz = a.z + t * vz;
+        const dx = x - qx, dy = y - qy, dz = z - qz;
+        const dist = Math.hypot(dx, dy, dz) || 1e-6;
+        const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+        const objR = effectiveObjectRadiusAlong(-nx, -ny, -nz);
+        const phalR = segWidths[s] * f.sc;
+        const minDist = objR + phalR + 0.0006;
+        if (dist < minDist) {
+          const push = minDist - dist;
+          x += nx * push * 0.45;
+          y += ny * push * 0.45;
+          z += nz * push * 0.45;
+        }
+      }
+    }
+    const dPalm = handVolumeSDF3D(x, y, z, effectiveObjectRadiusAlong(0, 0, 0) + 0.0012);
+    if (dPalm < 0) {
+      const eps = 0.0006;
+      const pad = effectiveObjectRadiusAlong(0, 0, 0) + 0.0012;
+      const gx = handVolumeSDF3D(x + eps, y, z, pad) - handVolumeSDF3D(x - eps, y, z, pad);
+      const gy = handVolumeSDF3D(x, y + eps, z, pad) - handVolumeSDF3D(x, y - eps, z, pad);
+      const gz = handVolumeSDF3D(x, y, z + eps, pad) - handVolumeSDF3D(x, y, z - eps, pad);
+      const gl = Math.hypot(gx, gy, gz) || 1;
+      x -= dPalm * (gx / gl);
+      y -= dPalm * (gy / gl);
+      z -= dPalm * (gz / gl);
+    }
+  }
+  return { x, y, z };
+}
+
+function clampObjectOutsidePalm(wx, wy, wz = par.ballZ) {
+  let x = Math.max(-0.160, Math.min(0.140, wx));
+  let y = Math.max(-0.070, Math.min(0.200, wy));
+  let z = Math.max(-0.120, Math.min(0.120, wz));
+  const pad = Math.max(par.ballR * par.aspect, par.ballR / Math.sqrt(par.aspect)) * 0.92 + 0.001;
+  const d = handVolumeSDF3D(x, y, z, pad);
+  if (d < 0) {
+    const eps = 0.0006;
+    const gx = handVolumeSDF3D(x + eps, y, z, pad) - handVolumeSDF3D(x - eps, y, z, pad);
+    const gy = handVolumeSDF3D(x, y + eps, z, pad) - handVolumeSDF3D(x, y - eps, z, pad);
+    const gz = handVolumeSDF3D(x, y, z + eps, pad) - handVolumeSDF3D(x, y, z - eps, pad);
+    const gl = Math.hypot(gx, gy, gz) || 1;
+    x -= d * (gx / gl);
+    y -= d * (gy / gl);
+    z -= d * (gz / gl);
+  }
+  return resolveFingerCollisions3D(x, y, z);
+}
+
+function objectLocalProxy(f) {
+  const bl = toLocal(f, par.ballX, par.ballY, par.ballZ);
+  const dz = par.ballZ - f.z;
+  const base = fk(f, f.th);
+  let best = { d: 1e9, seg: 0, s: 0, x: 0, y: 0 };
+  for (let i = 0; i < 3; i++) {
+    const ax = base[i].x, ay = base[i].y, vx = base[i + 1].x - ax, vy = base[i + 1].y - ay;
+    const L2 = Math.max(1e-12, vx * vx + vy * vy);
+    let s = ((bl.x - ax) * vx + (bl.y - ay) * vy) / L2;
+    s = s < 0 ? 0 : (s > 1 ? 1 : s);
+    const qx = ax + s * vx, qy = ay + s * vy;
+    const d = Math.hypot(bl.x - qx, bl.y - qy, dz);
+    if (d < best.d) best = { d, seg: i, s, x: qx, y: qy };
+  }
+  const dx = best.x - bl.x, dy = best.y - bl.y;
+  const rEff = effectiveObjectRadiusAlong(dx, dy, dz);
+  return { bl, c: best, rEff };
+}
+
+/* ============================================================
+   4. ИНТЕГРИРОВАНИЕ (2 кГц) С СИНХРОННОЙ СИНЕРГИЕЙ И STICTION
+   ============================================================ */
+function stepFinger(f, dt) {
+  const kU = dt / (TAU_EL + dt);
+  f.uF += (f.usF - f.uF) * kU;
+  f.uE += (f.usE - f.uE) * kU;
+  f.uF = Math.max(0, Math.min(V_SUP, f.uF));
+  f.uE = Math.max(0, Math.min(V_SUP, f.uE));
+  f.dF = Math.max(0, Math.min(1, (f.uF - V_THR) / (V_NOM - V_THR)));
+  f.dE = Math.max(0, Math.min(1, (f.uE - V_THR) / (V_NOM - V_THR)));
+
+  const eF = emgStep(f.chF, dt, f.dF, par.noise);
+  const eE = emgStep(f.chE, dt, f.dE, par.noise);
+  f.bufF[f.bi] = eF.raw;
+  f.bufE[f.bi] = eE.raw;
+  if (++f.bi >= FFT_N) f.bi = 0;
+  f.rawF = eF.raw;
+  f.emgSqSum += eF.raw * eF.raw;
+  f.emgCount++;
+  f.iemg += Math.abs(eF.raw) * dt;
+
+  const aFr = Math.max(0, Math.min(1, (eF.env - ENV0) / (ENV1 - ENV0)));
+  const aEr = Math.max(0, Math.min(1, (eE.env - ENV0) / (ENV1 - ENV0)));
+  const kA = dt / (0.045 + dt);
+  f.aF += (aFr - f.aF) * kA;
+  f.aE += (aEr - f.aE) * kA;
+
+  if (par.fatigue) {
+    f.fatigue += (0.020 * f.aF * (1 - f.fatigue) - 0.050 * (1 - f.aF) * f.fatigue) * dt;
+  } else {
+    f.fatigue += (0 - f.fatigue) * dt * 0.8;
+  }
+  f.fatigue = Math.max(0, Math.min(1, f.fatigue));
+  const fatFactor = 1 - 0.45 * f.fatigue;
+
+  const e  = f.rf[0] * f.th[0] + f.rf[1] * f.th[1] + f.rf[2] * f.th[2];
+  const ed = f.rf[0] * f.om[0] + f.rf[1] * f.om[1] + f.rf[2] * f.om[2];
+  const lf = f.lopt.f - 0.5 * e, vf = -0.5 * ed;
+  const le = f.lopt.e + 0.5 * e, ve =  0.5 * ed;
+  const Ff = f.aF * f.fmax.f * fatFactor * fLength(lf / f.lopt.f) * fVelocity(vf);
+  const Fe = f.aE * f.fmax.e * fatFactor * fLength(le / f.lopt.e) * fVelocity(ve);
+  f.Ff = Ff; f.Fe = Fe;
+
+  const tau = [0, 0, 0];
+  if (par.mode === 'open') {
+    for (let i = 0; i < 3; i++) tau[i] += Ff * f.rf[i] - Fe * f.re[i];
+  } else {
+    const u = Math.max(0, Math.min(1, f.aF * (1 - 0.55 * f.aE)));
+    const kp = 4.8 + 7.2 * f.aE;
+    for (let i = 0; i < 3; i++) {
+      const tgt = u * f.thMax[i] * 0.95;
+      tau[i] += Math.max(-1.45, Math.min(1.45, kp * (tgt - f.th[i]) - 0.12 * f.om[i]));
+    }
+  }
+  for (let i = 0; i < 3; i++) tau[i] += -f.kj[i] * (f.th[i] - f.thRest[i]) - f.bdamp[i] * f.om[i];
+
+  // Физиологическая межфаланговая синергия (связь MCP–PIP–DIP для синхронного движения)
+  const kSyn = 0.28;
+  const r01 = (f.th[0] / f.thMax[0]) - (f.th[1] / f.thMax[1]);
+  const r12 = (f.th[1] / f.thMax[1]) - (f.th[2] / f.thMax[2]);
+  tau[0] -= kSyn * r01; tau[1] += kSyn * r01 - kSyn * 0.85 * r12; tau[2] += kSyn * 0.85 * r12;
+
+  const { bl, c, rEff } = objectLocalProxy(f);
+  const segHalfW = (0.0086 * [1.0, 0.88, 0.76][c.seg] + 0.0014) * f.sc;
+  const pen = (rEff + segHalfW) - c.d;
+  f.Fn = 0; f.contact = null; f.fbGain = 0; f.fbSide = null; f.fbSeg = -1; f.fbPerceived = 0; f.fbHz = 0;
+  if (pen > 0 && c.d > 1e-6) {
+    const nx = (c.x - bl.x) / c.d, ny = (c.y - bl.y) / c.d;
+    const J = jacPoint(f, f.th, c.seg, c.s);
+    const vx = J[0].x * f.om[0] + J[1].x * f.om[1] + J[2].x * f.om[2];
+    const vy = J[0].y * f.om[0] + J[1].y * f.om[1] + J[2].y * f.om[2];
+    const vn = Math.max(-0.5, Math.min(0.5, vx * nx + vy * ny));
+
+    // Вязкоупругая модель контакта «силикон ↔ пластмасса» (низкий отскок, плавный набор силы)
+    const approachDamp = vn < 0 ? par.cBall * (1.25 - par.restitution) : par.cBall * 0.70;
+    const FnRaw = par.kBall * pen - approachDamp * vn;
+    const Fn = Math.max(0, Math.min(95, FnRaw));
+
+    const angSeg = f.th.slice(0, c.seg + 1).reduce((a, b) => a + b, 0);
+    const pnx = -Math.sin(angSeg), pny = Math.cos(angSeg);
+    const isPalmSide = ((bl.x - c.x) * pnx + (bl.y - c.y) * pny) >= 0;
+    const sideGain = isPalmSide ? par.fbPalmGain : par.fbDorsalGain;
+    const segGain = c.seg === 2 ? 1.0 : (c.seg === 1 ? 0.72 : 0.48);
+    // Тыльная сторона почти не иннервируется датчиками давления (подавление до 8% от ладонной)
+    const effectiveFn = isPalmSide ? Fn : Fn * 0.12;
+    if (effectiveFn > 0.10) {
+      const gain = sideGain * segGain;
+      const perceived = Math.pow(effectiveFn, par.fbStevensExp) * par.fbSens * gain;
+      f.Fn = effectiveFn;
+      f.fbGain = gain;
+      f.fbSide = isPalmSide ? 'palm' : 'dorsal';
+      f.fbSeg = c.seg;
+      f.fbPerceived = perceived;
+      f.fbHz = Math.min(220, 12 + perceived * 18);
+      f.contact = c;
+    }
+
+    const tx = -ny, ty = nx;
+    const vtt = vx * tx + vy * ty;
+    // Закон трения Кулона (силикон ↔ пластмасса): плавный переход μ_s (0.90) → μ_k (0.75)
+    // Исключает рывки и чрезмерное ускорение при касании
+    const vStick = 0.015;
+    const expTerm = Math.exp(-Math.pow(vtt / vStick, 2));
+    const muEff = par.muKinetic + (par.muStatic - par.muKinetic) * expTerm;
+    const maxFt = muEff * Fn;
+    const viscousFt = (18.0 + Fn * 2.4) * vtt;
+    const Ft = Math.max(-maxFt, Math.min(maxFt, -Math.sign(vtt) * maxFt * Math.tanh(Math.abs(vtt) / 0.006) - viscousFt * 0.15));
+
+    const fx = Fn * nx + Ft * tx, fy = Fn * ny + Ft * ty;
+    for (let i = 0; i < 3; i++) {
+      // Ограничение импульса крутящего момента при ударе, чтобы фаланги не «отстреливали»
+      const dTau = Math.max(-1.6, Math.min(1.6, J[i].x * fx + J[i].y * fy));
+      tau[i] += dTau;
+    }
+
+    // Мягкое угловое демпфирование контакта (гашение кинетической энергии в силиконе)
+    const cDamp = 0.14 + Math.min(0.28, Fn * 0.018);
+    f.om[c.seg] *= Math.max(0.0, 1.0 - cDamp * (dt / 0.0005));
+    if (c.seg > 0) f.om[c.seg - 1] *= Math.max(0.0, 1.0 - cDamp * 0.60 * (dt / 0.0005));
+  }
+
+  for (let i = 0; i < 3; i++) {
+    const acc = Math.max(-200, Math.min(200, tau[i] / f.inert[i]));
+    f.om[i] += acc * dt;
+    f.th[i] += f.om[i] * dt;
+    if (f.th[i] > f.thMax[i]) { f.th[i] = f.thMax[i]; if (f.om[i] > 0) f.om[i] = 0; }
+    if (f.th[i] < 0)          { f.th[i] = 0;          if (f.om[i] < 0) f.om[i] = 0; }
+  }
+  return f.Fn;
+}
+
+function stepAll(dt) {
+  st.t += dt;
+  let grip = 0;
+  for (let i = 0; i < fingers.length; i++) grip += stepFinger(fingers[i], dt);
+  st.grip = grip;
+  if (grip > st.peakGrip) st.peakGrip = grip;
+  st.sumGrip += grip; st.nGrip++;
+  if (st.firstContactT === null && grip > 1.0) st.firstContactT = st.t;
+
+  if (st.t - st.lastRec > 0.004) {
+    st.lastRec = st.t;
+    const h = { t: st.t, fg: grip, af: [], ae: [], fn: [], rw: [] };
+    for (let i = 0; i < fingers.length; i++) {
+      const f = fingers[i];
+      h.af.push(f.aF); h.ae.push(f.aE); h.fn.push(f.Fn); h.rw.push(f.rawF);
+    }
+    st.hist.push(h);
+    if (st.hist.length > 900) st.hist.shift();
+  }
+}
+
+/* ============================================================
+   5. ПРОЦЕДУРНЫЕ ТЕКСТУРЫ И 3D-СЦЕНА THREE.JS
+   ============================================================ */
+function makeCarbonTexture() {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#182430'; ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 8) {
+    for (let x = 0; x < 128; x += 8) {
+      ctx.fillStyle = ((x + y) / 8) % 2 === 0 ? '#243445' : '#121b24';
+      ctx.fillRect(x, y, 7, 7);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3);
+  return tex;
+}
+
+function makePalmTexture() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#b98972'; ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(110,65,48,.32)'; ctx.lineWidth = 3;
+  // Анатомические линии ладони
+  ctx.beginPath(); ctx.moveTo(30, 195); ctx.quadraticCurveTo(105, 130, 130, 40); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(35, 120); ctx.quadraticCurveTo(125, 135, 225, 175); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(75, 75); ctx.quadraticCurveTo(150, 92, 228, 108); ctx.stroke();
+  ctx.strokeStyle = 'rgba(46,230,200,.24)'; ctx.lineWidth = 1.6;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(58 + i * 44, 240); ctx.lineTo(58 + i * 44, 28); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  return tex;
+}
+
+const container = $('sim3d');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b121b);
+scene.fog = new THREE.FogExp2(0x0b121b, 2.2);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.005, 10);
+camera.position.set(-0.08, 0.14, 0.34);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0.025, 0.055, 0.004);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.12;
+controls.maxDistance = 0.85;
+controls.update();
+
+// Освещение и координатная сетка
+scene.add(new THREE.HemisphereLight(0xcce4ff, 0x1a2634, 0.85));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+dirLight.position.set(-0.18, 0.35, 0.28);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+scene.add(dirLight);
+const rimLight = new THREE.DirectionalLight(0x2ee6c8, 0.45);
+rimLight.position.set(0.22, 0.12, -0.22);
+scene.add(rimLight);
+
+const grid = new THREE.GridHelper(0.55, 22, 0x263f57, 0x152230);
+grid.position.set(0.02, -0.070, 0);
+scene.add(grid);
+
+const carbonTex = makeCarbonTexture();
+const palmTex = makePalmTexture();
+
+const matSkin = new THREE.MeshStandardMaterial({ color: 0xb9856d, roughness: 0.68, metalness: 0.05 });
+const matPalm = new THREE.MeshStandardMaterial({ map: palmTex, color: 0xd0a28c, roughness: 0.58, metalness: 0.08 });
+const matLiner = new THREE.MeshStandardMaterial({ color: 0x1d2b38, roughness: 0.52, metalness: 0.25 });
+const matCuff = new THREE.MeshStandardMaterial({ map: carbonTex, roughness: 0.38, metalness: 0.58 });
+const matJoint = new THREE.MeshStandardMaterial({ color: 0x5c758d, roughness: 0.28, metalness: 0.78 });
+const matNail = new THREE.MeshStandardMaterial({ color: 0xe6cbbd, roughness: 0.32, metalness: 0.08 });
+
+/* Культя, гильза, лайнер и анатомические электроды-приёмники */
+const stumpGroup = new THREE.Group();
+const stumpMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0235, 0.0265, 0.068, 28), matSkin);
+stumpMesh.position.set(0.050, -0.042, 0);
+stumpMesh.castShadow = true; stumpMesh.receiveShadow = true;
+stumpGroup.add(stumpMesh);
+
+const linerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0252, 0.0252, 0.015, 28), matLiner);
+linerMesh.position.set(0.050, -0.008, 0);
+stumpGroup.add(linerMesh);
+
+const cuffMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0245, 0.0255, 0.018, 28), matCuff);
+cuffMesh.position.set(0.050, 0.004, 0);
+stumpGroup.add(cuffMesh);
+scene.add(stumpGroup);
+
+// 5 электродов-приёмников по дуге (n. medianus и n. ulnaris)
+const elecAngles = [0.65, 0.28, -0.06, -0.45, -0.82];
+const wristPads3D = [];
+const elecMeshes = [];
+for (let i = 0; i < 5; i++) {
+  const ang = elecAngles[i];
+  const ex = 0.050 + Math.cos(ang + Math.PI) * 0.0255;
+  const ez = Math.sin(ang + Math.PI) * 0.0255;
+  const ey = -0.026;
+  const eMat = new THREE.MeshStandardMaterial({
+    color: 0x3a5670, roughness: 0.25, metalness: 0.72, emissive: 0x162432, emissiveIntensity: 0.4
+  });
+  const eMesh = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.014, 0.009), eMat);
+  eMesh.position.set(ex, ey, ez);
+  eMesh.lookAt(0.050, ey, 0);
+  scene.add(eMesh);
+  elecMeshes.push({ mesh: eMesh, mat: eMat });
+  wristPads3D.push(new THREE.Vector3(ex, ey, ez));
+}
+
+/* Анатомическое пястье (ладонь) с тенаром, гипотенаром и пястными лучами */
+const palmGroup = new THREE.Group();
+// Многогранный анатомический силуэт ладони вместо прямоугольного блока
+const palmShape = new THREE.Shape();
+palmShape.moveTo(-0.022, -0.022);
+palmShape.quadraticCurveTo(-0.030, 0.000, -0.028, 0.018); // локтевой край (гипотенар)
+palmShape.quadraticCurveTo(-0.022, 0.026, -0.008, 0.024); // основание мизинца/безымянного
+palmShape.quadraticCurveTo( 0.012, 0.026,  0.026, 0.018); // основание среднего/указательного
+palmShape.quadraticCurveTo( 0.034, 0.004,  0.028, -0.014);// лучевой край (переход к тенару)
+palmShape.quadraticCurveTo( 0.018, -0.026, 0.000, -0.024);// запястная дуга
+palmShape.closePath();
+
+const palmGeo = new THREE.ExtrudeGeometry(palmShape, {
+  depth: 0.018, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 4
+});
+palmGeo.rotateY(Math.PI / 2);
+const palmCore = new THREE.Mesh(palmGeo, matPalm);
+palmCore.position.set(0.036, 0.025, 0.000);
+palmCore.castShadow = true; palmCore.receiveShadow = true;
+palmGroup.add(palmCore);
+
+// Центральный ладонный свод и дистальная поперечная дуга
+const palmArch = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 20, 16), matPalm);
+palmArch.scale.set(0.85, 1.05, 1.55);
+palmArch.position.set(0.042, 0.029, 0.002);
+palmArch.castShadow = true; palmArch.receiveShadow = true;
+palmGroup.add(palmArch);
+
+// Возвышение большого пальца (тенар) с плавным переходом к запястью
+const thenar = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 20, 16), matPalm);
+thenar.scale.set(1.05, 1.32, 0.95);
+thenar.position.set(0.031, 0.016, 0.027);
+thenar.castShadow = true; thenar.receiveShadow = true;
+palmGroup.add(thenar);
+
+const thenarWeb = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.011, 0.024, 12), matPalm);
+thenarWeb.position.set(0.028, 0.031, 0.028);
+thenarWeb.rotation.x = 0.25;
+palmGroup.add(thenarWeb);
+
+// Возвышение мизинца (гипотенар)
+const hypothenar = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 18, 14), matPalm);
+hypothenar.scale.set(0.90, 1.42, 0.80);
+hypothenar.position.set(0.049, 0.018, -0.025);
+hypothenar.castShadow = true; hypothenar.receiveShadow = true;
+palmGroup.add(hypothenar);
+
+// Межпястные подушечки (формируют контур основания пальцев II–V)
+const zSlots = [0.024, 0.008, -0.008, -0.024];
+for (let i = 0; i < 4; i++) {
+  const pad = new THREE.Mesh(new THREE.SphereGeometry(0.0082, 14, 12), matPalm);
+  pad.scale.set(1.0, 0.85, 1.12);
+  pad.position.set(0.039 + i * 0.003, 0.044 - (i === 3 ? 0.006 : 0), zSlots[i]);
+  palmGroup.add(pad);
+
+  const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0046, 0.040, 12), matCuff);
+  ray.position.set(0.056, 0.025, zSlots[i]);
+  palmGroup.add(ray);
+}
+
+// Тыльная карбоновая пластина пястья (повторяет многогранный силуэт ладони)
+const dorsalGeo = new THREE.ExtrudeGeometry(palmShape, {
+  depth: 0.006, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.0015, bevelSegments: 3
+});
+dorsalGeo.rotateY(Math.PI / 2);
+const dorsalPlate = new THREE.Mesh(dorsalGeo, matCuff);
+dorsalPlate.position.set(0.056, 0.025, 0.000);
+dorsalPlate.castShadow = true;
+palmGroup.add(dorsalPlate);
+scene.add(palmGroup);
+
+/* Построение 3D-пальцев с матрицами датчиков давления и трубками обратной связи */
+const pulseDots = [];
+fingers.forEach((f, idx) => {
+  const root = new THREE.Group();
+  root.position.set(f.x, f.y, f.z);
+  root.rotation.y = f.yaw || 0;
+  root.rotation.z = f.rotR;
+  scene.add(root);
+
+  const pivots = [];
+  const sensorPads = [];
+  const radii = [0.0086 * f.sc, 0.0076 * f.sc, 0.0066 * f.sc];
+  const matPhal = new THREE.MeshStandardMaterial({
+    color: idx === st.sel ? 0xd9ad96 : 0xc2927b,
+    roughness: 0.56, metalness: 0.06
+  });
+
+  let parent = root;
+  for (let s = 0; s < 3; s++) {
+    const piv = new THREE.Group();
+    if (s > 0) piv.position.set(f.seg[s - 1], 0, 0);
+    parent.add(piv);
+    pivots.push(piv);
+
+    // Суставной шарнир
+    const jMesh = new THREE.Mesh(new THREE.SphereGeometry(radii[s] * 0.98, 14, 12), matJoint);
+    piv.add(jMesh);
+
+    // Коническая фаланга
+    const len = f.seg[s];
+    const geo = new THREE.CylinderGeometry(radii[s] * 0.88, radii[s] * 0.98, len, 16);
+    geo.rotateZ(Math.PI / 2);
+    const m = new THREE.Mesh(geo, matPhal);
+    m.position.set(len * 0.5, 0, 0);
+    m.castShadow = true; m.receiveShadow = true;
+    piv.add(m);
+
+    // Ногтевая пластина на дистальной фаланге (тыльная сторона)
+    if (s === 2) {
+      const nail = new THREE.Mesh(new THREE.BoxGeometry(len * 0.44, radii[s] * 0.16, radii[s] * 1.1), matNail);
+      nail.position.set(len * 0.68, -radii[s] * 0.82 * f.mir, 0);
+      piv.add(nail);
+    }
+
+    // Анатомическая тактильная матрица датчиков давления на ладонной поверхности каждой фаланги:
+    // дистальная (s=2): 7 рецепторов, средняя (s=1): 4, проксимальная (s=0): 2
+    const sensScale = s === 2 ? 1.0 : (s === 1 ? 0.90 : 0.80);
+    const sMat = new THREE.MeshStandardMaterial({
+      color: 0x2ec4b6, roughness: 0.20, metalness: 0.55,
+      emissive: 0x0e4f56, emissiveIntensity: 0.45
+    });
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x16222c, roughness: 0.62, metalness: 0.25
+    });
+    const sGroup = new THREE.Group();
+
+    // Силиконовая подложка датчика на ладонной стороне фаланги
+    const padGeo = new THREE.BoxGeometry(len * 0.64, radii[s] * 0.16, radii[s] * 1.15);
+    const padMesh = new THREE.Mesh(padGeo, baseMat);
+    padMesh.position.set(len * 0.48, radii[s] * 0.86 * f.mir, 0);
+    sGroup.add(padMesh);
+
+    const layout = s === 2
+      ? [[0.26, -0.34], [0.26, 0.34], [0.47, -0.44], [0.47, 0.0], [0.47, 0.44], [0.68, -0.28], [0.68, 0.28]]
+      : (s === 1 ? [[0.28, -0.28], [0.28, 0.28], [0.60, -0.30], [0.60, 0.30]] : [[0.34, 0.0], [0.62, 0.0]]);
+    for (let k = 0; k < layout.length; k++) {
+      const [uLen, vLat] = layout[k];
+      const dotR = radii[s] * (s === 2 ? 0.23 : 0.25) * sensScale;
+      const dotGeo = new THREE.SphereGeometry(dotR, 12, 10);
+      dotGeo.scale(1.15, 0.68, 1.15);
+      const dotMesh = new THREE.Mesh(dotGeo, sMat);
+      dotMesh.position.set(len * uLen, radii[s] * 0.94 * f.mir, radii[s] * vLat);
+      sGroup.add(dotMesh);
+    }
+    piv.add(sGroup);
+    sensorPads.push({ mesh: sGroup, mat: sMat });
+
+    parent = piv;
+  }
+
+  // Объёмная светящаяся трасса электродной обратной связи
+  const fbMat = new THREE.MeshBasicMaterial({ color: 0xffc247, transparent: true, opacity: 0.0 });
+  const fbMesh = new THREE.Mesh(new THREE.BufferGeometry(), fbMat);
+  scene.add(fbMesh);
+
+  // Бегущие импульсы вдоль трассы
+  const fPulses = [];
+  for (let p = 0; p < 3; p++) {
+    const pMat = new THREE.MeshBasicMaterial({ color: 0xffe48f, transparent: true, opacity: 0.0 });
+    const pMesh = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 8, 8), pMat);
+    scene.add(pMesh);
+    fPulses.push(pMesh);
+    pulseDots.push(pMesh);
+  }
+
+  f.rig = { root, pivots, matPhal, sensorPads, fbMesh, fbMat, fPulses, fbCurve: null };
+});
+
+/* Детализированные 3D-объекты взаимодействия */
+let objMesh = null;
+const objMat = new THREE.MeshStandardMaterial({ color: 0x4b7fae, roughness: 0.32, metalness: 0.35 });
+const objRingMat = new THREE.MeshStandardMaterial({ color: 0x9fc3e4, roughness: 0.22, metalness: 0.72 });
+
+function rebuildObjectMesh() {
+  if (objMesh) scene.remove(objMesh);
+  objMesh = new THREE.Group();
+  const rx = par.ballR * par.aspect, ry = par.ballR / Math.sqrt(par.aspect), rz = par.ballR;
+
+  if (par.shape === 'sphere') {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), objMat);
+    m.scale.set(rx, ry, rz);
+    objMesh.add(m);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1.005, 0.03, 10, 40), objRingMat);
+    band.scale.set(rx, ry, rz);
+    objMesh.add(band);
+  } else if (par.shape === 'cube') {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(rx * 2, ry * 2, rz * 2), objMat);
+    objMesh.add(m);
+  } else if (par.shape === 'cylinder') {
+    const hr = rx * 0.88, hh = ry * 2.1;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(hr, hr, hh, 32), objMat);
+    objMesh.add(m);
+    for (const sy of [-hh * 0.42, hh * 0.42]) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(hr * 1.01, hr * 0.06, 10, 32), objRingMat);
+      r.rotation.x = Math.PI / 2; r.position.y = sy;
+      objMesh.add(r);
+    }
+  } else if (par.shape === 'cone') {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(rx * 0.96, ry * 2.15, 32), objMat);
+    objMesh.add(m);
+  }
+
+  objMesh.traverse(ch => { if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; } });
+  objMesh.position.set(par.ballX, par.ballY, par.ballZ);
+  scene.add(objMesh);
+}
+rebuildObjectMesh();
+
+const forceArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 0.03, 0xffc247, 0.008, 0.005);
+forceArrow.visible = false;
+scene.add(forceArrow);
+
+function updateScene3D() {
+  objMesh.position.set(par.ballX, par.ballY, par.ballZ);
+  objMat.emissive.setHex(st.grip > 0.5 ? 0x2b2008 : 0x000000);
+
+  let activeSensors = 0;
+  for (let i = 0; i < fingers.length; i++) {
+    const f = fingers[i], rig = f.rig;
+    const sel = i === st.sel;
+    rig.matPhal.color.setHex(sel ? 0xe6b8a0 : 0xc2927b);
+    for (let s = 0; s < 3; s++) rig.pivots[s].rotation.z = f.th[s] * f.mir;
+
+    // Подсветка анатомических датчиков давления на сработавшей фаланге (только при ладонном контакте)
+    for (let s = 0; s < 3; s++) {
+      const pad = rig.sensorPads[s];
+      const hit = f.contact && f.contact.seg === s && f.fbSide === 'palm' && f.Fn > 0.14;
+      if (hit) {
+        const k = Math.min(1, f.Fn / 18);
+        pad.mat.color.setHex(0xffc247);
+        pad.mat.emissive.setHex(0xff9900);
+        pad.mat.emissiveIntensity = 0.7 + k * 1.4;
+      } else {
+        pad.mat.color.setHex(0x2ec4b6);
+        pad.mat.emissive.setHex(0x0e4f56);
+        pad.mat.emissiveIntensity = 0.42;
+      }
+    }
+
+    // Электродная обратная связь: объёмная трубка и бегущие сигналы к культе
+    const hasFb = par.showFb && f.contact && f.Fn > 0.15;
+    const elec = elecMeshes[i];
+    if (hasFb) {
+      activeSensors++;
+      const cw = toWorld(f, { x: f.contact.x, y: f.contact.y });
+      const base = toWorld(f, { x: 0, y: 0 });
+      const wrist = wristPads3D[i];
+      const midPalm = new THREE.Vector3((base.x + wrist.x) * 0.5, (base.y + wrist.y) * 0.5, (base.z + wrist.z) * 0.5 + 0.012);
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(cw.x, cw.y, cw.z),
+        new THREE.Vector3(base.x, base.y, base.z),
+        midPalm,
+        wrist.clone()
+      ]);
+      if (rig.fbMesh.geometry) rig.fbMesh.geometry.dispose();
+      rig.fbMesh.geometry = new THREE.TubeGeometry(curve, 18, sel ? 0.0016 : 0.0011, 6, false);
+      rig.fbMat.opacity = Math.min(0.95, 0.35 + f.fbPerceived * 0.12);
+      rig.fbCurve = curve;
+
+      elec.mat.color.setHex(0xffc247);
+      elec.mat.emissive.setHex(0xffaa00);
+      elec.mat.emissiveIntensity = 0.8 + Math.min(1.5, f.fbPerceived * 0.25);
+
+      const speed = Math.max(0.4, Math.min(2.6, Math.sqrt(par.fbSens) * 1.1));
+      for (let p = 0; p < rig.fPulses.length; p++) {
+        const t = ((st.t * speed) + p / rig.fPulses.length + i * 0.17) % 1;
+        rig.fPulses[p].position.copy(curve.getPointAt(t));
+        rig.fPulses[p].material.opacity = 0.95;
+      }
+    } else {
+      rig.fbMat.opacity = 0;
+      elec.mat.color.setHex(sel ? 0x2ee6c8 : 0x3a5670);
+      elec.mat.emissive.setHex(sel ? 0x0f5c54 : 0x162432);
+      elec.mat.emissiveIntensity = sel ? 0.6 : 0.35;
+      for (const pm of rig.fPulses) pm.material.opacity = 0;
+    }
+
+    if (sel && f.contact && f.Fn > 0.2) {
+      const cw = toWorld(f, { x: f.contact.x, y: f.contact.y });
+      const dir = new THREE.Vector3(par.ballX - cw.x, par.ballY - cw.y, par.ballZ - cw.z).normalize();
+      forceArrow.position.set(cw.x, cw.y, cw.z);
+      forceArrow.setDirection(dir);
+      forceArrow.setLength(Math.min(0.08, 0.02 + f.Fn * 0.002));
+      forceArrow.visible = true;
+    } else if (sel) {
+      forceArrow.visible = false;
+    }
+  }
+
+  $('hudBadge').textContent = `ПРАВАЯ КИСТЬ 3D · ${SHAPE_NAMES[par.shape].toUpperCase()} · ДАТЧИКОВ: ${activeSensors}/5`;
+}
+
+/* Перетаскивание 3D-объекта прямо в сцене */
+const raycaster = new THREE.Raycaster();
+const ptr = new THREE.Vector2();
+const dragPlane = new THREE.Plane();
+const hitPt = new THREE.Vector3();
+let draggingObj = false;
+
+function setPtr(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+  ptr.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+}
+
+renderer.domElement.addEventListener('pointerdown', ev => {
+  setPtr(ev);
+  raycaster.setFromCamera(ptr, camera);
+  const hits = raycaster.intersectObject(objMesh, true);
+  if (hits.length) {
+    draggingObj = true;
+    controls.enabled = false;
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), objMesh.position);
+  }
+});
+window.addEventListener('pointermove', ev => {
+  if (!draggingObj) return;
+  setPtr(ev);
+  raycaster.setFromCamera(ptr, camera);
+  if (raycaster.ray.intersectPlane(dragPlane, hitPt)) {
+    const c = clampObjectOutsidePalm(hitPt.x, hitPt.y, hitPt.z);
+    par.ballX = c.x; par.ballY = c.y; par.ballZ = c.z;
+    syncObjectSliders();
+  }
+});
+window.addEventListener('pointerup', () => {
+  if (draggingObj) { draggingObj = false; controls.enabled = true; }
+});
+
+/* ============================================================
+   6. ГРАФИКИ И БПФ-СПЕКТР
+   ============================================================ */
+function mkCanvas(id) {
+  const canvas = $(id), ctx = canvas.getContext('2d');
+  const o = { canvas, ctx, w: 0, h: 0, fit() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h || (w === o.w && h === o.h)) return;
+    o.w = w; o.h = h;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }};
+  return o;
+}
+const ch1 = mkCanvas('ch1'), ch2 = mkCanvas('ch2'), ch3 = mkCanvas('ch3');
+
+function rr(c, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+const specF = new Float64Array(FFT_BINS), specE = new Float64Array(FFT_BINS);
+const fft = (() => {
+  const N = FFT_N, re = new Float64Array(N), im = new Float64Array(N), win = new Float64Array(N);
+  let W = 0;
+  for (let i = 0; i < N; i++) { win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)); W += win[i]; }
+  return function (buf, bi, out) {
+    for (let i = 0; i < N; i++) { re[i] = buf[(bi + i) % N] * win[i]; im[i] = 0; }
+    for (let i = 1, j = 0; i < N; i++) {
+      let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+      if (i < j) { const t = re[i]; re[i] = re[j]; re[j] = t; }
+    }
+    for (let len = 2; len <= N; len <<= 1) {
+      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (let i = 0; i < N; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < len / 2; k++) {
+          const p = i + k, q = p + len / 2;
+          const vr = re[q] * cr - im[q] * ci, vi = re[q] * ci + im[q] * cr;
+          re[q] = re[p] - vr; im[q] = im[p] - vi; re[p] += vr; im[p] += vi;
+          const ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+        }
+      }
+    }
+    for (let k = 0; k < out.length; k++) out[k] = 2 * Math.hypot(re[k], im[k]) / W;
+  };
+})();
+
+function drawPlot(cv, series, o) {
+  const c = cv.ctx, W = cv.w, H = cv.h;
+  if (!W || !H) return;
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = '#0d151e'; rr(c, 0.5, 0.5, W - 1, H - 1, 10); c.fill();
+  const L = 36, R = 10, T = 26, B = 14, x0 = L, x1 = W - R, y0 = T, y1 = H - B;
+  const px = t => x0 + (t - o.t0) / (o.t1 - o.t0) * (x1 - x0);
+  const py = v => y1 - (Math.max(o.ymin, Math.min(o.ymax, v)) - o.ymin) / (o.ymax - o.ymin) * (y1 - y0);
+  c.save(); c.beginPath(); c.rect(x0, y0, x1 - x0, y1 - y0); c.clip();
+  for (const s of series) {
+    c.strokeStyle = s.color; c.lineWidth = s.width; c.beginPath();
+    let started = false;
+    for (let i = 0; i < st.hist.length; i++) {
+      const h = st.hist[i]; if (h.t < o.t0) continue; if (h.t > o.t1) break;
+      const xx = px(h.t), yy = py(s.get(h));
+      if (!started) { c.moveTo(xx, yy); started = true; } else c.lineTo(xx, yy);
+    }
+    c.stroke();
+  }
+  c.restore();
+  c.textAlign = 'left'; c.fillStyle = '#8fa4b8'; c.font = '11px ui-sans-serif,system-ui,sans-serif';
+  c.fillText(o.title, 13, 17);
+}
+
+function drawSpectrum(f) {
+  const cv = ch3, c = cv.ctx, W = cv.w, H = cv.h;
+  if (!W || !H) return;
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = '#0d151e'; rr(c, 0.5, 0.5, W - 1, H - 1, 10); c.fill();
+  const L = 44, R = 14, T = 32, B = 24, x0 = L, x1 = W - R, y0 = T, y1 = H - B;
+  const HZ = 250, YM = 1.4;
+  const px = hz => x0 + hz / HZ * (x1 - x0);
+  const py = v => y1 - Math.min(YM, v) / YM * (y1 - y0);
+  function trace(arr, color, fill) {
+    c.beginPath();
+    for (let k = 0; k < FFT_BINS; k++) { const xx = px(k * FFT_DF), yy = py(arr[k]); k ? c.lineTo(xx, yy) : c.moveTo(xx, yy); }
+    c.lineTo(x1, y1); c.lineTo(x0, y1); c.closePath(); c.fillStyle = fill; c.fill();
+    c.beginPath();
+    for (let k = 0; k < FFT_BINS; k++) { const xx = px(k * FFT_DF), yy = py(arr[k]); k ? c.lineTo(xx, yy) : c.moveTo(xx, yy); }
+    c.strokeStyle = color; c.lineWidth = 1.7; c.stroke();
+  }
+  trace(specE, '#ff7a6b', 'rgba(255,122,107,.10)');
+  trace(specF, '#2ee6c8', 'rgba(46,230,200,.13)');
+  c.textAlign = 'left'; c.font = '11px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#8fa4b8';
+  c.fillText('Спектр ЭМГ, Гц · ' + f.name.toLowerCase(), 13, 17);
+}
+
+function drawCharts() {
+  const f = fingers[st.sel], si = st.sel, t1 = st.t, t0 = t1 - 3;
+  drawPlot(ch1, [
+    { color: 'rgba(120,170,210,.45)', width: 1.0, get: h => 0.5 + h.rw[si] / 6 },
+    { color: '#2ee6c8', width: 1.8, get: h => h.af[si] },
+    { color: '#ff7a6b', width: 1.5, get: h => h.ae[si] }
+  ], { ymin: 0, ymax: 1, t0, t1, title: 'ЭМГ → активация · ' + f.name.toLowerCase() });
+
+  drawPlot(ch2, [
+    { color: '#2ee6c8', width: 1.4, get: h => h.fn[si] },
+    { color: '#ffc247', width: 2.0, get: h => h.fg }
+  ], { ymin: 0, ymax: Math.max(30, Math.ceil(st.peakGrip * 1.15 / 10) * 10), t0, t1, title: 'Сила сжатия (Н)' });
+
+  fft(f.bufF, f.bi, specF); fft(f.bufE, f.bi, specE);
+  let kMax = 1, totalP = 0;
+  for (let k = 1; k < FFT_BINS; k++) {
+    if (specF[k] > specF[kMax]) kMax = k;
+    totalP += specF[k] * specF[k];
+  }
+  let accP = 0, mdfIdx = 1;
+  for (let k = 1; k < FFT_BINS; k++) {
+    accP += specF[k] * specF[k];
+    if (accP >= totalP * 0.5) { mdfIdx = k; break; }
+  }
+  st.domFreq = kMax * FFT_DF;
+  st.mdf = mdfIdx * FFT_DF;
+  drawSpectrum(f);
+}
+
+/* ============================================================
+   7. ИНТЕРФЕЙС, ВКЛАДКИ, ПРЕСЕТЫ И ЖУРНАЛ
+   ============================================================ */
+fingers.forEach((f, i) => {
+  const row = document.createElement('div'); row.className = 'frow';
+  const head = document.createElement('div'); head.className = 'fn';
+  const nm = document.createElement('span'); nm.textContent = f.name;
+  const ui = document.createElement('i'); ui.textContent = '0.00 / 0.00 В';
+  head.appendChild(nm); head.appendChild(ui);
+
+  function slider(cls, dotCls) {
+    const wrap = document.createElement('div'); wrap.className = 'fsl ' + cls;
+    const dot = document.createElement('span'); dot.className = 'dot ' + dotCls;
+    const inp = document.createElement('input');
+    inp.type = 'range'; inp.min = '0'; inp.max = '5'; inp.step = '0.05'; inp.value = '0';
+    const out = document.createElement('b'); out.textContent = '0.0';
+    wrap.appendChild(dot); wrap.appendChild(inp); wrap.appendChild(out);
+    return { wrap, inp, out };
+  }
+  const sf = slider('f', 'f'), se = slider('e', 'e');
+  row.appendChild(head); row.appendChild(sf.wrap); row.appendChild(se.wrap);
+  $('fingers').appendChild(row);
+  f.el = { row, rf: sf.inp, re: se.inp, of: sf.out, oe: se.out, ui };
+
+  sf.inp.addEventListener('input', () => {
+    if (par.auto) { par.auto = false; $('auto').checked = false; }
+    f.usF = +sf.inp.value; sf.out.textContent = f.usF.toFixed(1);
+    select(i);
+  });
+  se.inp.addEventListener('input', () => {
+    if (par.auto) { par.auto = false; $('auto').checked = false; }
+    f.usE = +se.inp.value; se.out.textContent = f.usE.toFixed(1);
+    select(i);
+  });
+  row.addEventListener('click', ev => {
+    if (ev.target === sf.inp || ev.target === se.inp) return;
+    select(i);
+  });
+});
+
+function select(i) {
+  st.sel = i;
+  fingers.forEach((g, k) => g.el.row.classList.toggle('on', k === i));
+  $('selName').textContent = fingers[i].name;
+}
+
+$('tabBar').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const tab = b.dataset.tab;
+  [...$('tabBar').children].forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + tab));
+});
+
+function applyPreset(arrF, arrE) {
+  par.auto = false; $('auto').checked = false;
+  fingers.forEach((f, i) => {
+    f.usF = arrF[i]; f.usE = arrE[i];
+    f.el.rf.value = arrF[i]; f.el.re.value = arrE[i];
+    f.el.of.textContent = arrF[i].toFixed(1); f.el.oe.textContent = arrE[i].toFixed(1);
+  });
+}
+$('preOpen').addEventListener('click', () => applyPreset([0,0,0,0,0], [2.4,2.4,2.4,2.4,2.4]));
+$('prePinch').addEventListener('click', () => applyPreset([4.0,4.2,0.4,0.2,0.2], [0.2,0.2,1.6,1.8,1.8]));
+$('preCyl').addEventListener('click', () => applyPreset([3.6,3.8,3.8,3.6,3.2], [0.2,0.2,0.2,0.2,0.2]));
+$('preFist').addEventListener('click', () => applyPreset([4.8,4.9,4.9,4.8,4.6], [0,0,0,0,0]));
+
+$('shapeBar').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  par.shape = b.dataset.shape;
+  [...$('shapeBar').children].forEach(x => x.classList.toggle('on', x === b));
+  rebuildObjectMesh();
+});
+
+$('camBar').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const mode = b.dataset.cam;
+  controls.target.set(0.025, 0.055, 0.004);
+  if (mode === 'front') camera.position.set(0.025, 0.060, 0.34);
+  else if (mode === 'side') camera.position.set(-0.28, 0.070, 0.004);
+  else if (mode === 'palm') camera.position.set(-0.18, 0.140, 0.22);
+  else camera.position.set(-0.08, 0.14, 0.34);
+  controls.update();
+});
+
+function syncObjectSliders() {
+  $('ballR').value = par.ballR.toFixed(4); $('ballRNum').value = (par.ballR * 1000).toFixed(1);
+  $('aspect').value = par.aspect.toFixed(2); $('aspectNum').value = par.aspect.toFixed(2);
+  $('posX').value = par.ballX.toFixed(3); $('posXNum').value = Math.round(par.ballX * 1000);
+  $('posY').value = par.ballY.toFixed(3); $('posYNum').value = Math.round(par.ballY * 1000);
+  $('posZ').value = par.ballZ.toFixed(3); $('posZNum').value = Math.round(par.ballZ * 1000);
+  $('kball').value = par.kBall.toFixed(0); $('kballNum').value = par.kBall.toFixed(0);
+  $('fbSens').value = par.fbSens.toFixed(2); $('fbSensNum').value = par.fbSens.toFixed(2);
+}
+
+function bindParam(rangeId, numId, apply) {
+  const r = $(rangeId), n = $(numId);
+  r.addEventListener('input', () => apply(+r.value, false));
+  const commit = () => {
+    const v = parseFloat(n.value);
+    if (Number.isFinite(v)) apply(v, true);
+    else syncObjectSliders();
+  };
+  n.addEventListener('change', commit);
+  n.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+}
+
+bindParam('fbSens', 'fbSensNum', v => { par.fbSens = Math.max(0.10, Math.min(5.00, v)); syncObjectSliders(); });
+bindParam('ballR', 'ballRNum', (v, fromNum) => {
+  par.ballR = Math.max(0.010, Math.min(0.036, fromNum ? v / 1000 : v));
+  const c = clampObjectOutsidePalm(par.ballX, par.ballY, par.ballZ);
+  par.ballX = c.x; par.ballY = c.y; par.ballZ = c.z;
+  rebuildObjectMesh(); syncObjectSliders();
+});
+bindParam('aspect', 'aspectNum', v => {
+  par.aspect = Math.max(0.60, Math.min(1.60, v));
+  const c = clampObjectOutsidePalm(par.ballX, par.ballY, par.ballZ);
+  par.ballX = c.x; par.ballY = c.y; par.ballZ = c.z;
+  rebuildObjectMesh(); syncObjectSliders();
+});
+bindParam('posX', 'posXNum', (v, fromNum) => {
+  const c = clampObjectOutsidePalm(fromNum ? v / 1000 : v, par.ballY, par.ballZ);
+  par.ballX = c.x; par.ballY = c.y; par.ballZ = c.z; syncObjectSliders();
+});
+bindParam('posY', 'posYNum', (v, fromNum) => {
+  const c = clampObjectOutsidePalm(par.ballX, fromNum ? v / 1000 : v, par.ballZ);
+  par.ballX = c.x; par.ballY = c.y; par.ballZ = c.z; syncObjectSliders();
+});
+bindParam('posZ', 'posZNum', (v, fromNum) => {
+  const c = clampObjectOutsidePalm(par.ballX, par.ballY, fromNum ? v / 1000 : v);
+  par.ballX = c.x; par.ballY = c.y; par.ballZ = c.z; syncObjectSliders();
+});
+bindParam('kball', 'kballNum', v => { par.kBall = Math.max(1600, Math.min(6000, v)); syncObjectSliders(); });
+
+$('noise').addEventListener('input', e => { par.noise = +e.target.value; $('oNoise').textContent = par.noise.toFixed(2); });
+$('modeSeg').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  par.mode = b.dataset.mode;
+  [...$('modeSeg').children].forEach(x => x.classList.toggle('on', x === b));
+});
+$('fatigue').addEventListener('change', e => { par.fatigue = e.target.checked; });
+$('auto').addEventListener('change', e => { par.auto = e.target.checked; });
+$('showFb').addEventListener('change', e => { par.showFb = e.target.checked; });
+$('btnRun').addEventListener('click', () => { st.running = !st.running; $('btnRun').textContent = st.running ? 'Пауза' : 'Пуск'; });
+
+function logExperiment(tag) {
+  const f = fingers[st.sel];
+  const rms = f.emgCount ? Math.sqrt(f.emgSqSum / f.emgCount) : 0;
+  const meanF = st.nGrip ? st.sumGrip / st.nGrip : 0;
+  st.logs.push({
+    n: st.logs.length + 1,
+    note: tag || ($('expNote').value.trim() || 'Проба'),
+    shape: SHAPE_NAMES[par.shape],
+    radiusMm: +(par.ballR * 1000).toFixed(1),
+    mode: par.mode,
+    ttc: st.firstContactT === null ? null : +st.firstContactT.toFixed(3),
+    meanGrip: +meanF.toFixed(2),
+    peakGrip: +st.peakGrip.toFixed(2),
+    rmsEmg: +rms.toFixed(3),
+    mdfHz: +st.mdf.toFixed(1),
+    fatiguePct: +(f.fatigue * 100).toFixed(1),
+    timestamp: new Date().toISOString()
+  });
+  $('logBody').innerHTML = st.logs.map(r => `
+    <tr>
+      <td>${r.n}</td><td>${r.note}</td><td>${r.shape}</td><td>${r.radiusMm}</td><td>${r.mode}</td>
+      <td>${r.ttc ?? '—'}</td><td>${r.meanGrip}</td><td>${r.peakGrip}</td>
+      <td>${r.rmsEmg}</td><td>${r.mdfHz}</td><td>${r.fatiguePct}</td>
+    </tr>`).join('');
+}
+
+function downloadFile(name, mime, text) {
+  const blob = new Blob([text], { type: mime });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  URL.revokeObjectURL(a.href);
+}
+$('btnLog').addEventListener('click', () => logExperiment());
+$('btnClearLog').addEventListener('click', () => { st.logs = []; $('logBody').innerHTML = ''; });
+$('btnCsv').addEventListener('click', () => {
+  const hdr = 'n,note,shape,radius_mm,mode,ttc_s,mean_grip_N,peak_grip_N,rms_emg,mdf_hz,fatigue_pct,timestamp\n';
+  const rows = st.logs.map(r => [r.n, `"${r.note}"`, r.shape, r.radiusMm, r.mode, r.ttc ?? '', r.meanGrip, r.peakGrip, r.rmsEmg, r.mdfHz, r.fatiguePct, r.timestamp].join(','));
+  downloadFile('prosthesis_3d_experiments.csv', 'text/csv;charset=utf-8', hdr + rows.join('\n'));
+});
+$('btnJson').addEventListener('click', () => {
+  downloadFile('prosthesis_3d_report.json', 'application/json', JSON.stringify({ params: par, logs: st.logs }, null, 2));
+});
+
+function reset() {
+  st.t = 0; st.lastRec = 0; st.hist.length = 0;
+  st.grip = 0; st.peakGrip = 0; st.sumGrip = 0; st.nGrip = 0; st.firstContactT = null;
+  st.protoActive = false; st.protoLogged = false; $('protoStatus').textContent = '';
+  for (const f of fingers) {
+    f.th = f.thRest.slice(); f.om = [0, 0, 0]; f.aF = 0; f.aE = 0; f.fatigue = 0;
+    f.Ff = 0; f.Fe = 0; f.Fn = 0; f.contact = null; f.emgSqSum = 0; f.emgCount = 0; f.iemg = 0;
+    f.chF = newEMG(); f.chE = newEMG(); f.bufF.fill(0); f.bufE.fill(0); f.bi = 0;
+    f.uF = 0; f.uE = 0; f.usF = 0; f.usE = 0; f.dF = 0; f.dE = 0;
+    f.el.rf.value = 0; f.el.re.value = 0; f.el.of.textContent = '0.0'; f.el.oe.textContent = '0.0';
+  }
+  last = performance.now();
+}
+$('btnReset').addEventListener('click', reset);
+$('btnProtocol').addEventListener('click', () => {
+  reset(); st.protoActive = true; st.protoStart = st.t; st.protoLogged = false;
+  par.auto = false; $('auto').checked = false;
+  $('protoStatus').textContent = '· ПРОТОКОЛ 0..6 с';
+});
+
+function updateReadouts() {
+  const f = fingers[st.sel];
+  const e = f.rf[0] * f.th[0] + f.rf[1] * f.th[1] + f.rf[2] * f.th[2];
+  $('rAng').textContent = (f.th[0] / D2R).toFixed(0) + ' / ' + (f.th[1] / D2R).toFixed(0) + ' / ' + (f.th[2] / D2R).toFixed(0) + '°';
+  $('rExc').textContent = (e * 1000).toFixed(1) + ' мм';
+  $('rAct').textContent = f.aF.toFixed(2) + ' / ' + f.aE.toFixed(2);
+  $('rForce').textContent = f.Ff.toFixed(0) + ' / ' + f.Fe.toFixed(0) + ' Н';
+  $('rU').textContent = f.uF.toFixed(2) + ' / ' + f.uE.toFixed(2) + ' В';
+  $('rTtc').textContent = st.firstContactT === null ? '—' : st.firstContactT.toFixed(2) + ' с';
+  $('rGripF').textContent = f.Fn.toFixed(1) + ' Н';
+  $('rGrip').textContent = st.grip.toFixed(1) + ' / ' + st.peakGrip.toFixed(1) + ' Н';
+  const rms = f.emgCount ? Math.sqrt(f.emgSqSum / f.emgCount) : 0;
+  $('rEmg').textContent = rms.toFixed(2) + ' / ' + f.iemg.toFixed(2);
+  $('rMdf').textContent = st.mdf.toFixed(0) + ' / ' + st.domFreq.toFixed(0);
+  const forces = fingers.map(g => g.Fn), sum = forces.reduce((a, b) => a + b, 0), max = Math.max(...forces);
+  $('rBal').textContent = sum > 0.5 ? (max / sum).toFixed(2) : '0.00';
+  $('rFat').textContent = (f.fatigue * 100).toFixed(0) + ' %';
+  $('rFb').textContent = (f.fbHz || 0).toFixed(0) + ' Гц · ' + (f.fbPerceived || 0).toFixed(2) + (f.fbSide ? (f.fbSide === 'palm' ? ' (Л)' : ' (Т)') : '');
+  for (const g of fingers) g.el.ui.textContent = g.uF.toFixed(2) + ' / ' + g.uE.toFixed(2) + ' В';
+}
+
+function fitAll() {
+  const w = container.clientWidth || 640, h = container.clientHeight || 480;
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  ch1.fit(); ch2.fit(); ch3.fit();
+}
+new ResizeObserver(fitAll).observe(container);
+window.addEventListener('resize', fitAll);
+fitAll(); select(st.sel); syncObjectSliders();
+
+let last = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dtF = Math.min(0.04, Math.max(0, (now - last) / 1000));
+  last = now;
+
+  if (st.protoActive && st.running) {
+    const tp = st.t - st.protoStart;
+    let usF = 0, usE = 0;
+    if (tp < 1.0) { usF = 0; usE = 0.6; }
+    else if (tp < 4.5) { usF = 3.8; usE = 0.2; }
+    else if (tp < 6.0) { usF = 0.0; usE = 2.4; }
+    else {
+      if (!st.protoLogged) { logExperiment('Автопротокол'); st.protoLogged = true; }
+      st.protoActive = false; $('protoStatus').textContent = '· ЗАВЕРШЁН';
+    }
+    for (const f of fingers) {
+      f.usF = usF; f.usE = usE;
+      f.el.rf.value = usF.toFixed(2); f.el.re.value = usE.toFixed(2);
+      f.el.of.textContent = usF.toFixed(1); f.el.oe.textContent = usE.toFixed(1);
+    }
+  } else if (par.auto) {
+    const T = 3.0;
+    for (const f of fingers) {
+      const c = 0.5 + 0.5 * Math.sin((st.t - f.delay * 0.12) * 2 * Math.PI / T);
+      const usF = Math.pow(Math.max(0, c), 1.4) * 4.4;
+      const usE = Math.pow(Math.max(0, 1 - c), 2.5) * 2.6;
+      f.usF = usF; f.usE = usE;
+      f.el.rf.value = usF.toFixed(2); f.el.re.value = usE.toFixed(2);
+      f.el.of.textContent = usF.toFixed(1); f.el.oe.textContent = usE.toFixed(1);
+    }
+  }
+
+  if (st.running) {
+    let acc = dtF;
+    while (acc > 1e-9) { const h = Math.min(DT, acc); stepAll(h); acc -= h; }
+  }
+
+  controls.update();
+  updateScene3D();
+  updateReadouts();
+  drawCharts();
+  renderer.render(scene, camera);
+}
+
+window.onload = function () {
+  fitAll();
+  last = performance.now();
+  requestAnimationFrame(animate);
+};
+})();
+</script>
+</body>
+</html>
